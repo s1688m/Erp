@@ -1191,6 +1191,18 @@ frappe.ui.form.on("Sales Invoice", {
 
 		frm.set_df_property("update_stock", "read_only", frm.doc.has_subcontracted);
 	},
+
+	before_submit(frm) {
+		frm._submitting = true;
+	},
+
+	validate(frm) {
+		if (frm._submitting) {
+			frm._submitting = false;
+			return;
+		}
+		return erpnext.utils.confirm_credit_limit_before_save(frm);
+	},
 });
 
 frappe.ui.form.on("Sales Invoice Timesheet", {

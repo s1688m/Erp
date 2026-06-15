@@ -123,6 +123,18 @@ frappe.ui.form.on("Delivery Note", {
 			}
 		}
 	},
+
+	before_submit(frm) {
+		frm._submitting = true;
+	},
+
+	validate(frm) {
+		if (frm._submitting) {
+			frm._submitting = false;
+			return;
+		}
+		return erpnext.utils.confirm_credit_limit_before_save(frm);
+	},
 });
 
 frappe.ui.form.on("Delivery Note Item", {
