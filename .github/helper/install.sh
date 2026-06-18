@@ -47,11 +47,14 @@ popd
 bench init --skip-assets --frappe-path ~/frappe --python "$(which python)" frappe-bench
 
 mkdir ~/frappe-bench/sites/test_site
+mkdir ~/frappe-bench/sites/test_site2
 
 if [ "$DB" == "mariadb" ];then
     cp -r "${GITHUB_WORKSPACE}/.github/helper/site_config_mariadb.json" ~/frappe-bench/sites/test_site/site_config.json
+    sed 's/test_frappe/test_frappe2/g' "${GITHUB_WORKSPACE}/.github/helper/site_config_mariadb.json" > ~/frappe-bench/sites/test_site2/site_config.json
 else
     cp -r "${GITHUB_WORKSPACE}/.github/helper/site_config_postgres.json" ~/frappe-bench/sites/test_site/site_config.json
+    sed 's/test_frappe/test_frappe2/g' "${GITHUB_WORKSPACE}/.github/helper/site_config_postgres.json" > ~/frappe-bench/sites/test_site2/site_config.json
 fi
 
 
@@ -68,12 +71,18 @@ if [ "$DB" == "mariadb" ];then
     mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "CREATE DATABASE test_frappe"
     mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "GRANT ALL PRIVILEGES ON \`test_frappe\`.* TO 'test_frappe'@'localhost'"
 
+    mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "CREATE USER 'test_frappe2'@'localhost' IDENTIFIED BY 'test_frappe2'"
+    mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "CREATE DATABASE test_frappe2"
+    mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "GRANT ALL PRIVILEGES ON \`test_frappe2\`.* TO 'test_frappe2'@'localhost'"
+
     mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "FLUSH PRIVILEGES"
 fi
 
 if [ "$DB" == "postgres" ];then
     echo "travis" | psql -h 127.0.0.1 -p 5432 -c "CREATE DATABASE test_frappe" -U postgres;
     echo "travis" | psql -h 127.0.0.1 -p 5432 -c "CREATE USER test_frappe WITH PASSWORD 'test_frappe'" -U postgres;
+    echo "travis" | psql -h 127.0.0.1 -p 5432 -c "CREATE DATABASE test_frappe2" -U postgres;
+    echo "travis" | psql -h 127.0.0.1 -p 5432 -c "CREATE USER test_frappe2 WITH PASSWORD 'test_frappe2'" -U postgres;
 fi
 
 
@@ -104,4 +113,6 @@ wait $wkpid
 
 bench start &>> ~/frappe-bench/bench_start.log &
 CI=Yes bench build --app frappe &
-bench --site test_site reinstall --yes
+bench --site test_site reinstall --yes &
+bench --site test_site2 reinstall --yes &
+wait
