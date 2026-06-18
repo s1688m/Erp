@@ -426,8 +426,6 @@ class SalesInvoice(SellingController):
 				self.doctype, self.company, self.base_grand_total, self
 			)
 
-		self.check_prev_docstatus()
-
 		if self.is_return and not self.update_billed_amount_in_sales_order:
 			# NOTE status updating bypassed for is_return
 			self.status_updater = []
@@ -649,25 +647,32 @@ class SalesInvoice(SellingController):
 			}
 		)
 
-	def check_credit_limit(self):
+	@frappe.whitelist()
+	def check_credit_limit(self, extra_amount: float = 0, raise_: bool = True) -> bool:
+		self.check_permission("read")
+		frappe.has_permission("Customer", "read", self.customer, throw=True)
+
+		if self.is_return:
+			return False
+
 		from erpnext.selling.doctype.customer.customer import check_credit_limit
 
-		validate_against_credit_limit = False
 		bypass_credit_limit_check_at_sales_order = frappe.db.get_value(
 			"Customer Credit Limit",
 			filters={"parent": self.customer, "parenttype": "Customer", "company": self.company},
 			fieldname=["bypass_credit_limit_check"],
 		)
 
-		if bypass_credit_limit_check_at_sales_order:
-			validate_against_credit_limit = True
+		if not raise_:
+			extra_amount = flt(self.base_grand_total)
 
-		for d in self.get("items"):
-			if not (d.sales_order or d.delivery_note):
-				validate_against_credit_limit = True
-				break
-		if validate_against_credit_limit:
-			check_credit_limit(self.customer, self.company, bypass_credit_limit_check_at_sales_order)
+		return check_credit_limit(
+			self.customer,
+			self.company,
+			bypass_credit_limit_check_at_sales_order,
+			extra_amount=extra_amount,
+			raise_=raise_,
+		)
 
 	@frappe.whitelist()
 	def set_missing_values(self, for_validate: bool = False):
@@ -786,6 +791,7 @@ class SalesInvoice(SellingController):
 						["project", "="],
 						["currency", "="],
 					],
+					"check_docstatus": True,
 				},
 				"Sales Order Item": {
 					"ref_dn_field": "so_detail",
@@ -801,6 +807,7 @@ class SalesInvoice(SellingController):
 						["project", "="],
 						["currency", "="],
 					],
+					"check_docstatus": True,
 				},
 				"Delivery Note Item": {
 					"ref_dn_field": "dn_detail",
@@ -1006,20 +1013,6 @@ class SalesInvoice(SellingController):
 	@frappe.whitelist()
 	def add_timesheet_data(self):
 		TimesheetBillingService(self).add_timesheet_data()
-
-	def check_prev_docstatus(self):
-		for d in self.get("items"):
-			if (
-				d.sales_order
-				and frappe.db.get_value("Sales Order", d.sales_order, "docstatus", cache=True) != 1
-			):
-				frappe.throw(_("Sales Order {0} is not submitted").format(d.sales_order))
-
-			if (
-				d.delivery_note
-				and frappe.db.get_value("Delivery Note", d.delivery_note, "docstatus", cache=True) != 1
-			):
-				throw(_("Delivery Note {0} is not submitted").format(d.delivery_note))
 
 	def make_gl_entries(self, gl_entries=None, from_repost=False):
 		from erpnext.accounts.general_ledger import make_gl_entries, make_reverse_gl_entries
